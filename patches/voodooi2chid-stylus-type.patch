@@ -1,0 +1,32 @@
+Source-level equivalent of the binary patch applied to
+kexts/penfix/VoodooI2CHID.kext (VoodooI2CHID 1.0.1-penfix) and
+kexts/pen-suppressed/VoodooI2CHID.kext (VoodooI2CHID 1.0.2-pen-suppressed).
+
+File: VoodooI2CHID/VoodooI2CTouchscreenHIDEventDriver.cpp
+Function: VoodooI2CTouchscreenHIDEventDriver::checkStylus(...)
+
+Why: VoodooI2C's internal DigitiserTransducerType enum is
+    Finger = 0, Stylus = 1, Puck = 2
+while Apple's IOHIDEventService::DigitizerTransducerType is
+    Stylus = 0, Puck = 1, Finger = 2, Hand = 3.
+VoodooI2CHID passed stylus->type (1) straight into Apple's dispatch API,
+so macOS received kDigitizerTransducerTypePuck for the pen.
+
+--- a/VoodooI2CHID/VoodooI2CTouchscreenHIDEventDriver.cpp
++++ b/VoodooI2CHID/VoodooI2CTouchscreenHIDEventDriver.cpp
+@@ -168,7 +168,7 @@
+-            dispatchDigitizerEventWithTiltOrientation(timestamp, stylus->secondary_id, stylus->type, stylus->in_range, stylus_buttons, x, y, z, stylus_pressure, stylus->barrel_pressure.value(), stylus->azi_alti_orientation.twist.value(), stylus->tilt_orientation.x_tilt.value(), stylus->tilt_orientation.y_tilt.value());
++            // Apple's DigitizerTransducerType has Stylus = 0, Puck = 1, Finger = 2.
++            // VoodooI2C's internal enum has Stylus = 1, which Apple reads as Puck.
++            dispatchDigitizerEventWithTiltOrientation(timestamp, stylus->secondary_id, kDigitizerTransducerTypeStylus, stylus->in_range, stylus_buttons, x, y, z, stylus_pressure, stylus->barrel_pressure.value(), stylus->azi_alti_orientation.twist.value(), stylus->tilt_orientation.x_tilt.value(), stylus->tilt_orientation.y_tilt.value());
+
+(If kDigitizerTransducerTypeStylus is not visible unqualified in your
+toolchain, use `(DigitizerTransducerType)0` — the value is what matters.)
+
+For Path B (suppress the kext's pen handling so penbridge is the only source),
+the binary patch makes checkStylus() return false immediately; source equivalent:
+
+    bool VoodooI2CTouchscreenHIDEventDriver::checkStylus(uint64_t timestamp, VoodooI2CMultitouchEvent event) {
+        return false;
+        ...
+    }

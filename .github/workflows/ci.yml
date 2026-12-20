@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify-and-build:
+    name: Verify kexts and build Swift tools
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify patched kexts are exact one-instruction diffs of the pristine backup
+        run: ./verify-kexts.sh
+
+      - name: Verify kext signatures and metadata
+        run: ./build.sh --verify
+
+      - name: Compile Swift tools (hidscan, penbridge, pentest)
+        run: ./build.sh
+
+      - name: Smoke-test hidscan descriptor decoder against the sample descriptor
+        run: ./tools/hidscan --parse samples/wacom-056A-5214.hid.bin | grep -q "Tip Pressure   (0x30): FOUND"
