@@ -30,8 +30,9 @@ if [[ ! -d "$DIR/backup/VoodooI2CHID.kext.orig" && -d "$TARGET" ]]; then
 fi
 STAMP=$(date +%Y%m%d-%H%M%S)
 if [[ -d "$TARGET" ]]; then
-  echo "==> Saving current EFI kext to $DIR/backup/VoodooI2CHID.kext.$STAMP"
-  cp -pR "$TARGET" "$DIR/backup/VoodooI2CHID.kext.$STAMP"
+  mkdir -p "$DIR/backup/history"
+  echo "==> Saving current EFI kext to $DIR/backup/history/VoodooI2CHID.kext.$STAMP"
+  cp -pR "$TARGET" "$DIR/backup/history/VoodooI2CHID.kext.$STAMP"
 fi
 
 echo "==> Installing $SRC -> $TARGET"

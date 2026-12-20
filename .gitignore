@@ -5,3 +5,5 @@
 DerivedData/
 xcuserdata/
 *.xcuserstate
+backup/history/
+pen-test-*.log
