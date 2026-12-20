@@ -23,4 +23,10 @@ jobs:
         run: ./build.sh
 
       - name: Smoke-test hidscan descriptor decoder against the sample descriptor
-        run: ./tools/hidscan --parse samples/wacom-056A-5214.hid.bin | grep -q "Tip Pressure   (0x30): FOUND"
+        run: |
+          set -e
+          ./tools/hidscan --parse samples/wacom-056A-5214.hid.bin > /tmp/hidscan-smoke.txt
+          grep -q 'Tip Pressure   (0x30): FOUND' /tmp/hidscan-smoke.txt
+          grep -q 'Stylus (0x0D:0x20) collection inside Pen collection: FOUND' /tmp/hidscan-smoke.txt
+          grep -q 'X Tilt         (0x3D): FOUND  report ID 6' /tmp/hidscan-smoke.txt
+          echo "hidscan smoke test passed"
