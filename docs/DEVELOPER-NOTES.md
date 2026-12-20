@@ -190,3 +190,43 @@ are patches of the exact installed binary.
 
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs `verify-kexts.sh`, `build.sh
 --verify`, `build.sh`, and a descriptor-decoder smoke test on a macOS runner on every push.
+
+## 8. Field test log on the target laptop (macOS 26, 2026-12-21)
+
+### Path A boot (VoodooI2CHID 1.0.1-penfix loaded)
+
+After reboot `kextstat` showed `com.alexandred.VoodooI2CHID (1.0.1)` and the Wacom `056A:5215`
+was still bound to `VoodooI2CTouchscreenHIDEventDriver`. A 30 s real-pen recording in `pentest`
+produced **zero** `tabletPoint` events: only `leftMouseDown/Dragged/Up` and `mouseMoved` with
+`subtype=0`, `pressure=1.0` on clicks, `abs=(0,0)` — i.e. the same plain mouse stream as the
+stock kext. Re-checked the disassembly of the binary installed in EFI: it is the patched one
+(`movl $0x0, %ecx` at `0x1c59`). So with this driver stack, passing Apple's Stylus type through
+`dispatchDigitizerEventWithTiltOrientation` is **not sufficient** to make macOS emit tablet
+events (the stock kext and the patched kext both produce plain mouse events; Apple's generic
+`IOHIDEventDriver` is not attached to this device, so that path cannot be compared directly).
+
+Changing the type also did not fix tilt. Measured over a second 25 s recording where
+`penbridge` read the raw reports (it was a regression test right after Path A):
+
+- pressure: real raw values 0..0.526 (non-zero in 1324 of 1421 posted events) and AppKit
+  received `tabletPoint` events with pressure up to 0.5255 — see Path B below;
+- tilt: **0 of 1421** samples had non-zero X/Y tilt even while tilting the pen. Tilt is present
+  in the descriptor (report ID 6, bytes 16/17) but this unit/pen reports 0 there in normal use.
+  Do not advertise tilt as working until a raw report with non-zero bytes 16/17 is observed.
+
+### Path B (VoodooI2CHID 1.0.2-pen-suppressed + penbridge) — verified in a pre-reboot test
+
+While the stock driver was still loaded in the kernel, `penbridge` could open the HID device
+and post tablet events from real pen input; `pentest` received **78 `tabletPoint` events**
+(5 down, 39 drag, 5 up, 29 hover) with real pressure max 0.4196 (44 non-zero) and absolute
+pen coordinates; 180 other mouse events in the same log came from the still-loaded kext
+(one stroke plus cursor movement), confirming that the two sources are distinguishable and that
+the suppression kext is needed to avoid double input. After installing
+`kexts/pen-suppressed/VoodooI2CHID.kext` (1.0.2-pen-suppressed) and rebooting, the kext no
+longer consumes the pen, so only `penbridge` emits results; this is the configuration to test
+next. (The machine was not yet rebooted after installing Path B when this log was written.)
+
+Notes for whoever reproduces this:
+- Mounting the EFI after this reboot needed `osascript -e 'do shell script "diskutil mount disk0s1" with administrator privileges'`; plain `diskutil mount disk0s1` from the terminal failed until then (filesystem had been marked dirty, `diskutil repairVolume` + admin mount fixed it).
+- `penbridge --seize` opens the device but delivers zero reports while the kext is loaded; do not use it.
+- `hidutil list --matching '{"VendorID":1386}'` shows exactly one service, `VoodooI2CTouchscreenHIDEventDriver`; there is no second `IOHIDEventDriver` mouse service on the Wacom device.
