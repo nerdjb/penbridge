@@ -3,8 +3,9 @@
 # let the user draw with the pen for a few seconds, then summarise what AppKit saw.
 #
 # Usage:
-#   ./run-pen-test.sh              # 25 second test
+#   ./run-pen-test.sh              # 25 second test (auto-starts penbridge if the EFI kext is pen-suppressed)
 #   ./run-pen-test.sh 15           # custom duration
+#   ./run-pen-test.sh --bridge 25  # force-start penbridge alongside pentest (Path B)
 #   ./run-pen-test.sh --selftest   # no pen needed: use penbridge --selftest while pentest records
 set -e
 ROOT=${0:A:h}
@@ -12,11 +13,23 @@ cd "$ROOT"
 
 DURATION=25
 SELFTEST=0
+BRIDGE=0
 if [[ "$1" == "--selftest" ]]; then
   SELFTEST=1
   DURATION=${2:-10}
+elif [[ "$1" == "--bridge" ]]; then
+  BRIDGE=1
+  DURATION=${2:-25}
 elif [[ -n "$1" ]]; then
   DURATION=$1
+fi
+# Path B auto-detect: if the EFI kext on disk is the pen-suppressed build, the kext no longer
+# feeds pen events to macOS, so start penbridge to read raw reports and post tablet events.
+if [[ $SELFTEST -eq 0 && $BRIDGE -eq 0 ]]; then
+  EFI_PLIST=/Volumes/EFI/EFI/OC/Kexts/VoodooI2CHID.kext/Contents/Info.plist
+  if [[ -f "$EFI_PLIST" ]] && /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$EFI_PLIST" 2>/dev/null | grep -q 'pen-suppressed'; then
+    BRIDGE=1
+  fi
 fi
 LOG=$ROOT/pen-test-$(date +%Y%m%d-%H%M%S).log
 
@@ -35,6 +48,12 @@ else
 fi
 "$ROOT/tools/pentest" > "$LOG" 2>&1 &
 PENTEST_PID=$!
+BRIDGE_PID=""
+if [[ $BRIDGE -eq 1 && $SELFTEST -eq 0 ]]; then
+  "$ROOT/tools/penbridge" --verbose > "$ROOT/penbridge-$(date +%Y%m%d-%H%M%S).log" 2>&1 &
+  BRIDGE_PID=$!
+  echo "    penbridge started (PID $BRIDGE_PID) — it reads the raw pen reports and posts tablet events."
+fi
 sleep 1.5
 if [[ $SELFTEST -eq 1 ]]; then
   "$ROOT/tools/penbridge" --selftest >/dev/null 2>&1 || true
@@ -42,8 +61,10 @@ if [[ $SELFTEST -eq 1 ]]; then
 else
   sleep "$DURATION"
 fi
+[[ -n "$BRIDGE_PID" ]] && kill "$BRIDGE_PID" 2>/dev/null || true
 kill "$PENTEST_PID" 2>/dev/null || true
 wait "$PENTEST_PID" 2>/dev/null || true
+[[ -n "$BRIDGE_PID" ]] && wait "$BRIDGE_PID" 2>/dev/null || true
 
 echo
 echo "==> Summary from $LOG"

@@ -7,3 +7,4 @@ xcuserdata/
 *.xcuserstate
 backup/history/
 pen-test-*.log
+penbridge-*.log
