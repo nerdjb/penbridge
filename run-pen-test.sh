@@ -27,7 +27,10 @@ fi
 # feeds pen events to macOS, so start penbridge to read raw reports and post tablet events.
 if [[ $SELFTEST -eq 0 && $BRIDGE -eq 0 ]]; then
   EFI_PLIST=/Volumes/EFI/EFI/OC/Kexts/VoodooI2CHID.kext/Contents/Info.plist
-  if [[ -f "$EFI_PLIST" ]] && /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$EFI_PLIST" 2>/dev/null | grep -q 'pen-suppressed'; then
+  LOADED_VER=$(kextstat 2>/dev/null | awk '/com.alexandred.VoodooI2CHID/ {print $6}' | tr -d '()' | head -1)
+  if [[ "$LOADED_VER" == 1.0.2* ]]; then
+    BRIDGE=1
+  elif [[ -f "$EFI_PLIST" ]] && /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$EFI_PLIST" 2>/dev/null | grep -q 'pen-suppressed'; then
     BRIDGE=1
   fi
 fi
